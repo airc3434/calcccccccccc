@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Geo Bilateration</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .conf-badge{ padding:4px 8px; border-radius:9999px; border:1px solid transparent; }
+</style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100">
+  <div class="max-w-4xl mx-auto p-6">
+    <section class="bg-slate-900 border border-slate-800 shadow-xl rounded-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div class="text-base md:text-lg font-semibold text-slate-300 truncate">GeoBi Calculator</div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <h2 class="font-semibold mb-3">(1)</h2>
+          <label class="block text-sm mb-1">Capital</label>
+          <input id="cap1" list="capitalsList" type="text" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=""/>
+          <label class="block text-sm mt-3 mb-1">Coordinates</label>
+          <input id="coord1" type="text" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=""/>
+          <label class="block text-sm mt-3 mb-1">Distance (km)</label>
+          <input id="dist1" type="number" step="any" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=""/>
+        </div>
+        <div>
+          <h2 class="font-semibold mb-3">(2)</h2>
+          <label class="block text-sm mb-1">Capital</label>
+          <input id="cap2" list="capitalsList" type="text" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=""/>
+          <label class="block text-sm mt-3 mb-1">Coordinates</label>
+          <input id="coord2" type="text" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=""/>
+          <label class="block text-sm mt-3 mb-1">Distance (km)</label>
+          <input id="dist2" type="number" step="any" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=""/>
+        </div>
+      </div>
+
+      <datalist id="capitalsList"></datalist>
+
+      <div class="mt-6">
+        <h3 class="font-semibold mb-2">Results</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label class="block text-sm mb-1">Intersection 1</label>
+            <input id="res1" type="text" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="" readonly />
+            <label class="block text-xs mt-2">Nearest capital</label>
+            <input id="near1Name" type="text" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer" placeholder="" title="Click to copy" readonly />
+            <p id="near1Dist" class="text-xs text-slate-400 mt-1"></p>
+            <span id="conf1" class="inline-block mt-2 text-xs font-medium conf-badge"></span>
+          </div>
+          <div>
+            <label class="block text-sm mb-1">Intersection 2</label>
+            <input id="res2" type="text" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="" readonly />
+            <label class="block text-xs mt-2">Nearest capital</label>
+            <input id="near2Name" type="text" class="w-full rounded-lg p-2 bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer" placeholder="" title="Click to copy" readonly />
+            <p id="near2Dist" class="text-xs text-slate-400 mt-1"></p>
+            <span id="conf2" class="inline-block mt-2 text-xs font-medium conf-badge"></span>
+          </div>
+        </div>
+        <p id="status" class="text-xs text-slate-400 mt-2"></p>
+      </div>
+
+      <!-- Clear button moved to the bottom -->
+      <div class="mt-6 flex justify-end">
+        <button id="btnClear" type="button" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-100 border border-slate-600 hover:bg-slate-700">Clear</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const rad = d => d * Math.PI / 180;
+    const deg = r => r * 180 / Math.PI;
+    const dot = (u,v) => u[0]*v[0] + u[1]*v[1] + u[2]*v[2];
+    const cross = (u,v) => [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+    const norm = u => Math.sqrt(dot(u,u));
+    const scale = (u,k) => [k*u[0], k*u[1], k*u[2]];
+    const add = (u,v) => [u[0]+v[0], u[1]+v[1], u[2]+v[2]];
+    const unit = u => { const n = norm(u); if(n===0) throw new Error('Zero-length vector'); return [u[0]/n, u[1]/n, u[2]/n]; };
+
+    function ll_to_unitvec(lat, lon){ const φ = rad(lat), λ = rad(lon); const c = Math.cos(φ); return [c*Math.cos(λ), c*Math.sin(λ), Math.sin(φ)]; }
+    function vec_to_ll(u){ const [x,y,z] = u; const lat = deg(Math.atan2(z, Math.hypot(x,y))); let lon = deg(Math.atan2(y, x)); lon = ((lon + 540) % 360) - 180; return [lat, lon]; }
+    function haversine_km(lat1, lon1, lat2, lon2, Rkm){ const φ1 = rad(lat1), λ1 = rad(lon1), φ2 = rad(lat2), λ2 = rad(lon2); const dφ = φ2-φ1, dλ = λ2-λ1; const a = Math.sin(dφ/2)**2 + Math.cos(φ1)*Math.cos(φ2)*Math.sin(dλ/2)**2; const c = 2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); return Rkm * c; }
+
+    function parseCoord(input){
+      const mNS = input.match(/([+-]?\d+(?:\.\d+)?)\s*°?\s*([NS])/i);
+      const mEW = input.match(/([+-]?\d+(?:\.\d+)?)\s*°?\s*([EW])/i);
+      if(!mNS || !mEW) throw new Error('Invalid coordinate format. Use e.g. "35.2802° S, 149.1310° E"');
+      let lat = parseFloat(mNS[1]); let lon = parseFloat(mEW[1]);
+      if(mNS[2].toUpperCase()==='S') lat = -lat;
+      if(mEW[2].toUpperCase()==='W') lon = -lon;
+      return [lat, lon];
+    }
+
+    function toCardinal(lat, lon, decimals=6){
+      const ns = lat >= 0 ? 'N' : 'S';
+      const ew = lon >= 0 ? 'E' : 'W';
+      return `${Math.abs(lat).toFixed(decimals)}° ${ns}, ${Math.abs(lon).toFixed(decimals)}° ${ew}`;
+    }
+
+    function twoCircleIntersections(latA, lonA, dA_km, latB, lonB, dB_km, Rkm){
+      const a = unit(ll_to_unitvec(latA, lonA));
+      const b = unit(ll_to_unitvec(latB, lonB));
+      const alpha = dA_km / Rkm;
+      const beta  = dB_km / Rkm;
+      const gamma = dot(a,b);
+      const s = 1 - gamma*gamma;
+      if (s <= 0) throw new Error('Reference points are identical or antipodal.');
+      const cAng = Math.acos(Math.max(-1, Math.min(1, gamma)));
+      if (cAng > alpha + beta + 1e-12 || cAng < Math.abs(alpha - beta) - 1e-12) return [];
+      const ca = Math.cos(alpha), cb = Math.cos(beta);
+      const A = (ca - gamma*cb) / s;
+      const B = (cb - gamma*ca) / s;
+      const ab_len2 = A*A + B*B + 2*A*B*gamma;
+      const C2 = 1 - ab_len2;
+      if (C2 < -1e-10) return [];
+      const C = C2 < 0 ? 0 : Math.sqrt(C2);
+      const n_hat = unit(cross(a,b));
+      const x1 = add(add(scale(a,A), scale(b,B)), scale(n_hat, C));
+      const x2 = add(add(scale(a,A), scale(b,B)), scale(n_hat,-C));
+      if (C === 0) return [vec_to_ll(unit(x1))];
+      return [vec_to_ll(unit(x1)), vec_to_ll(unit(x2))];
+    }
+
+    function nearestCapital(lat, lon, Rkm){
+      if(!Array.isArray(capitals) || !capitals.length) return null;
+      let best = null; let bestD = Infinity;
+      for(const c of capitals){
+        const d = haversine_km(lat, lon, c.lat, c.lon, Rkm);
+        if(d < bestD){ bestD = d; best = { ...c, distance: d }; }
+      }
+      return best;
+    }
+
+    function getInputs(){
+      const [lat1,lon1] = parseCoord(document.getElementById('coord1').value);
+      const [lat2,lon2] = parseCoord(document.getElementById('coord2').value);
+      const dist1 = parseFloat(document.getElementById('dist1').value);
+      const dist2 = parseFloat(document.getElementById('dist2').value);
+      const Rkm = 6371;
+      if ([lat1,lon1,lat2,lon2,dist1,dist2].some(v => !Number.isFinite(v))) throw new Error('Please fill all fields correctly.');
+      return {lat1,lon1,lat2,lon2,d1_km:dist1,d2_km:dist2,Rkm};
+    }
+
+    let lastResults = null;
+
+    function applyConfidenceBadge(el, percent){
+      if(!el) return;
+      const p = Math.max(0, Math.min(100, percent));
+      const hue = Math.round(p * 1.2); // 0=red -> 120=green
+      const sat = 85; // vivid like your palette
+      const light = 35 + p * 0.35; // darker at low %, lighter at high %
+      el.style.backgroundColor = `hsl(${hue} ${sat}% ${light}%)`;
+      el.style.borderColor = `hsl(${hue} ${sat}% ${Math.max(light-10,20)}%)`;
+      el.style.color = light < 50 ? '#fff' : '#0f172a';
+      el.textContent = `${p.toFixed(1)}%`;
+    }
+
+    function compute(){
+      const statusEl = document.getElementById('status');
+      const res1El = document.getElementById('res1');
+      const res2El = document.getElementById('res2');
+      const near1NameEl = document.getElementById('near1Name');
+      const near2NameEl = document.getElementById('near2Name');
+      const near1DistEl = document.getElementById('near1Dist');
+      const near2DistEl = document.getElementById('near2Dist');
+      const conf1El = document.getElementById('conf1');
+      const conf2El = document.getElementById('conf2');
+      // reset outputs
+      res1El.value = '';
+      res2El.value = '';
+      near1NameEl.value = '';
+      near2NameEl.value = '';
+      near1DistEl.textContent = '';
+      near2DistEl.textContent = '';
+      conf1El.textContent = '';
+      conf2El.textContent = '';
+      statusEl.textContent = '';
+      try{
+        const {lat1,lon1,lat2,lon2,d1_km,d2_km,Rkm} = getInputs();
+        const sols = twoCircleIntersections(lat1,lon1,d1_km, lat2,lon2,d2_km, Rkm);
+        if (!sols.length){
+          statusEl.textContent = 'No intersection: the circles are too far apart or nested.';
+          lastResults = null;
+          return;
+        }
+        const lines = [];
+        const nearDists = [];
+        sols.forEach(([lat,lon],i)=>{
+          const dA = haversine_km(lat1,lon1,lat,lon,Rkm);
+          const dB = haversine_km(lat2,lon2,lat,lon,Rkm);
+          const nearest = nearestCapital(lat, lon, Rkm);
+          const name = nearest ? `${nearest.capital} (${nearest.country})` : '';
+          const distKm = nearest ? nearest.distance : NaN;
+          const distStr = Number.isFinite(distKm) ? `≈ ${distKm.toFixed(0)} km` : '';
+          if(i===0){
+            res1El.value = toCardinal(lat,lon);
+            near1NameEl.value = name;
+            near1DistEl.textContent = distStr;
+          }
+          if(i===1){
+            res2El.value = toCardinal(lat,lon);
+            near2NameEl.value = name;
+            near2DistEl.textContent = distStr;
+          }
+          nearDists[i] = distKm;
+          lines.push(`${i+1}) A ${dA.toFixed(1)} km, B ${dB.toFixed(1)} km`);
+        });
+
+        if (sols.length === 1){
+          applyConfidenceBadge(conf1El, 100);
+          conf2El.textContent = '';
+          conf2El.removeAttribute('style');
+        } else if (sols.length === 2){
+          const r1 = nearDists[0];
+          const r2 = nearDists[1];
+          if (!Number.isFinite(r1) || !Number.isFinite(r2)){
+            conf1El.textContent = '—'; conf1El.removeAttribute('style');
+            conf2El.textContent = '—'; conf2El.removeAttribute('style');
+          } else {
+            const sum = r1 + r2;
+            if (sum <= 0){
+              applyConfidenceBadge(conf1El, 50);
+              applyConfidenceBadge(conf2El, 50);
+            } else {
+              const p1 = 1 - (r1 / sum); // r2/sum
+              const p2 = 1 - (r2 / sum); // r1/sum
+              applyConfidenceBadge(conf1El, p1*100);
+              applyConfidenceBadge(conf2El, p2*100);
+            }
+          }
+        }
+
+        statusEl.textContent = ''; // hide verbose verification line
+        lastResults = {points: sols.map(([lat,lon])=>({lat,lon}))};
+      }catch(err){
+        statusEl.textContent = 'Error: ' + err.message;
+        lastResults = null;
+      }
+    }
+
+    function clearAll(){
+      ['cap1','coord1','dist1','cap2','coord2','dist2'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+      const r1 = document.getElementById('res1');
+      const r2 = document.getElementById('res2');
+      const st = document.getElementById('status');
+      const n1n = document.getElementById('near1Name');
+      const n2n = document.getElementById('near2Name');
+      const n1d = document.getElementById('near1Dist');
+      const n2d = document.getElementById('near2Dist');
+      const c1 = document.getElementById('conf1');
+      const c2 = document.getElementById('conf2');
+      if(r1) r1.value='';
+      if(r2) r2.value='';
+      if(st) st.textContent='';
+      if(n1n) n1n.value='';
+      if(n2n) n2n.value='';
+      if(n1d) n1d.textContent='';
+      if(n2d) n2d.textContent='';
+      if(c1){ c1.textContent=''; c1.removeAttribute('style'); }
+      if(c2){ c2.textContent=''; c2.removeAttribute('style'); }
+      lastResults = null;
+    }
+
+    // ===== Auto-compute plumbing =====
+    function inputsReady(){
+      const cap1 = document.getElementById('cap1').value.trim();
+      const cap2 = document.getElementById('cap2').value.trim();
+      const coord1 = document.getElementById('coord1').value.trim();
+      const coord2 = document.getElementById('coord2').value.trim();
+      const dist1 = document.getElementById('dist1').value.trim();
+      const dist2 = document.getElementById('dist2').value.trim();
+      if(!(cap1 && cap2 && coord1 && coord2 && dist1 && dist2)) return false;
+      try{ parseCoord(coord1); parseCoord(coord2); } catch(_e){ return false; }
+      if(!Number.isFinite(parseFloat(dist1)) || !Number.isFinite(parseFloat(dist2))) return false;
+      return true;
+    }
+
+    const scheduleComputeIfReady = (() => {
+      let t = null;
+      return () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+          if(inputsReady()){
+            compute();
+          }
+        }, 250);
+      };
+    })();
+
+    window.scheduleComputeIfReady = scheduleComputeIfReady;
+
+    (function(){
+      const btnClear = document.getElementById('btnClear');
+      if(btnClear) btnClear.addEventListener('click', clearAll);
+
+      ['cap1','coord1','dist1','cap2','coord2','dist2'].forEach(id=>{
+        const el = document.getElementById(id);
+        if(!el) return;
+        el.addEventListener('input', scheduleComputeIfReady);
+        el.addEventListener('change', scheduleComputeIfReady);
+        if(id.startsWith('dist')) el.addEventListener('blur', scheduleComputeIfReady);
+      });
+
+      scheduleComputeIfReady();
+    })();
+
+    // click-to-copy for nearest capital boxes
+    function attachCopy(id){
+      const el = document.getElementById(id);
+      if(!el) return;
+      el.addEventListener('click', ()=>{
+        if(!el.value) return;
+        el.select();
+        el.setSelectionRange(0, el.value.length);
+        navigator.clipboard.writeText(el.value)
+          .then(()=>{ el.classList.add('ring-2','ring-emerald-400'); setTimeout(()=>el.classList.remove('ring-2','ring-emerald-400'), 400); })
+          .catch(()=>{});
+      });
+    }
+    attachCopy('near1Name');
+    attachCopy('near2Name');
+  </script>
+
+  <script>
+    // ==== Capitals dataset (from your CSV) ====
+    const capitals = [
+      {country:'Afghanistan',capital:'Kabul',lat:34.5289,lon:69.1725},
+      {country:'Albania',capital:'Tirana',lat:41.3275,lon:19.8189},
+      {country:'Algeria',capital:'Algiers',lat:36.7525,lon:3.0420},
+      {country:'American Samoa',capital:'Pago Pago',lat:-14.2781,lon:-170.7025},
+      {country:'Andorra',capital:'Andorra la Vella',lat:42.5078,lon:1.5211},
+      {country:'Angola',capital:'Luanda',lat:-8.8368,lon:13.2343},
+      {country:'Anguilla',capital:'The Valley',lat:18.2170,lon:-63.0578},
+      {country:'Antigua and Barbuda',capital:"St. John's",lat:17.1172,lon:-61.8457},
+      {country:'Argentina',capital:'Buenos Aires',lat:-34.6051,lon:-58.4004},
+      {country:'Armenia',capital:'Yerevan',lat:40.1820,lon:44.5146},
+      {country:'Aruba',capital:'Oranjestad',lat:12.5240,lon:-70.0270},
+      {country:'Australia',capital:'Canberra',lat:-35.2835,lon:149.1281},
+      {country:'Austria',capital:'Vienna',lat:48.2064,lon:16.3707},
+      {country:'Azerbaijan',capital:'Baku',lat:40.3777,lon:49.8920},
+      {country:'Bahamas',capital:'Nassau',lat:25.0582,lon:-77.3431},
+      {country:'Bahrain',capital:'Manama',lat:26.2154,lon:50.5832},
+      {country:'Bangladesh',capital:'Dhaka',lat:23.7104,lon:90.4074},
+      {country:'Barbados',capital:'Bridgetown',lat:13.1,lon:-59.6167},
+      {country:'Belarus',capital:'Minsk',lat:53.9,lon:27.5667},
+      {country:'Belgium',capital:'Brussels',lat:50.8467,lon:4.3499},
+      {country:'Belize',capital:'Belmopan',lat:17.25,lon:-88.7667},
+      {country:'Benin',capital:'Cotonou',lat:6.3654,lon:2.4183},
+      {country:'Bermuda',capital:'Hamilton',lat:32.2915,lon:-64.778},
+      {country:'Bhutan',capital:'Thimphu',lat:27.4661,lon:89.6419},
+      {country:'Bolivia',capital:'La Paz',lat:-16.5,lon:-68.15},
+      {country:'Bosnia and Herzegovina',capital:'Sarajevo',lat:43.8486,lon:18.3564},
+      {country:'Botswana',capital:'Gaborone',lat:-24.6545,lon:25.9086},
+      {country:'Brazil',capital:'Brasília',lat:-15.7797,lon:-47.9297},
+      {country:'British Virgin Islands',capital:'Road Town',lat:18.4167,lon:-64.6167},
+      {country:'Brunei',capital:'Bandar Seri Begawan',lat:4.9403,lon:114.9481},
+      {country:'Bulgaria',capital:'Sofia',lat:42.6975,lon:23.3242},
+      {country:'Burkina Faso',capital:'Ouagadougou',lat:12.3642,lon:-1.5383},
+      {country:'Burundi',capital:'Bujumbura',lat:-3.3822,lon:29.3644},
+      {country:'Cape Verde',capital:'Praia',lat:14.9215,lon:-23.5087},
+      {country:'Cambodia',capital:'Phnom Penh',lat:11.5625,lon:104.9160},
+      {country:'Cameroon',capital:'Yaoundé',lat:3.8667,lon:11.5167},
+      {country:'Canada',capital:'Ottawa',lat:45.4166,lon:-75.6980},
+      {country:'Caribbean Netherlands',capital:'Kralendijk',lat:12.1500,lon:-68.2667},
+      {country:'Cayman Islands',capital:'George Town',lat:19.2866,lon:-81.3744},
+      {country:'Central African Republic',capital:'Bangui',lat:4.3612,lon:18.5550},
+      {country:'Chad',capital:"N'Djamena",lat:12.1067,lon:15.0444},
+      {country:'Jersey',capital:'St. Helier',lat:49.1880,lon:-2.1049},
+      {country:'Guernsey',capital:'St. Peter Port',lat:49.4598,lon:-2.5353},
+      {country:'Chile',capital:'Santiago',lat:-33.4569,lon:-70.6483},
+      {country:'China',capital:'Beijing',lat:39.9075,lon:116.3972},
+      {country:'Hong Kong',capital:'Hong Kong',lat:22.2796,lon:114.1887},
+      {country:'Macau',capital:'Macau',lat:22.2006,lon:113.5461},
+      {country:'Taiwan',capital:'Taipei',lat:25.0470,lon:121.5457},
+      {country:'Colombia',capital:'Bogotá',lat:4.6097,lon:-74.0818},
+      {country:'Comoros',capital:'Moroni',lat:-11.7022,lon:43.2551},
+      {country:'Republic of the Congo',capital:'Brazzaville',lat:-4.2658,lon:15.2832},
+      {country:'Cook Islands',capital:'Rarotonga',lat:-21.2300,lon:-159.7600},
+      {country:'Costa Rica',capital:'San José',lat:9.9278,lon:-84.0807},
+      {country:"Ivory Coast",capital:'Abidjan',lat:5.3453,lon:-4.0268},
+      {country:'Croatia',capital:'Zagreb',lat:45.8144,lon:15.9780},
+      {country:'Cuba',capital:'Havana',lat:23.1195,lon:-82.3785},
+      {country:'Curaçao',capital:'Willemstad',lat:12.1084,lon:-68.9335},
+      {country:'Cyprus',capital:'Nicosia',lat:35.1595,lon:33.3669},
+      {country:'Czechia',capital:'Prague',lat:50.0880,lon:14.4208},
+      {country:'North Korea',capital:'Pyongyang',lat:39.0339,lon:125.7543},
+      {country:'Democratic Republic of the Congo',capital:'Kinshasa',lat:-4.3276,lon:15.3136},
+      {country:'Denmark',capital:'Copenhagen',lat:55.6759,lon:12.5655},
+      {country:'Djibouti',capital:'Djibouti',lat:11.5877,lon:43.1447},
+      {country:'Dominica',capital:'Roseau',lat:15.3017,lon:-61.3881},
+      {country:'Dominican Republic',capital:'Santo Domingo',lat:18.4896,lon:-69.9018},
+      {country:'Ecuador',capital:'Quito',lat:-0.2299,lon:-78.5250},
+      {country:'Egypt',capital:'Cairo',lat:30.0392,lon:31.2394},
+      {country:'El Salvador',capital:'San Salvador',lat:13.6894,lon:-89.1872},
+      {country:'Equatorial Guinea',capital:'Malabo',lat:3.7500,lon:8.7833},
+      {country:'Eritrea',capital:'Asmara',lat:15.3333,lon:38.9333},
+      {country:'Estonia',capital:'Tallinn',lat:59.4370,lon:24.7535},
+      {country:'Ethiopia',capital:'Addis Ababa',lat:9.0250,lon:38.7469},
+      {country:'Faroe Islands',capital:'Tórshavn',lat:62.0097,lon:-6.7716},
+      {country:'Falkland Islands',capital:'Stanley',lat:-51.7012,lon:-57.8494},
+      {country:'Fiji',capital:'Suva',lat:-18.1416,lon:178.4415},
+      {country:'Finland',capital:'Helsinki',lat:60.1692,lon:24.9402},
+      {country:'France',capital:'Paris',lat:48.8534,lon:2.3488},
+      {country:'French Guiana',capital:'Cayenne',lat:4.9333,lon:-52.3333},
+      {country:'French Polynesia',capital:'Papeete',lat:-17.5333,lon:-149.5667},
+      {country:'Gabon',capital:'Libreville',lat:0.3925,lon:9.4537},
+      {country:'Gambia',capital:'Banjul',lat:13.4531,lon:-16.6794},
+      {country:'Georgia',capital:'Tbilisi',lat:41.6941,lon:44.8337},
+      {country:'Germany',capital:'Berlin',lat:52.5244,lon:13.4105},
+      {country:'Ghana',capital:'Accra',lat:5.5560,lon:-0.1969},
+      {country:'Gibraltar',capital:'Gibraltar',lat:36.1447,lon:-5.3526},
+      {country:'Greece',capital:'Athens',lat:37.9534,lon:23.7490},
+      {country:'Greenland',capital:'Nuuk',lat:64.1835,lon:-51.7216},
+      {country:'Grenada',capital:"St. George's",lat:12.0564,lon:-61.7485},
+      {country:'Guadeloupe',capital:'Basse-Terre',lat:15.9985,lon:-61.7255},
+      {country:'Guam',capital:'Hagåtña',lat:13.4757,lon:144.7489},
+      {country:'Guatemala',capital:'Guatemala City',lat:14.6127,lon:-90.5307},
+      {country:'Guinea',capital:'Conakry',lat:9.5716,lon:-13.6476},
+      {country:'Guinea-Bissau',capital:'Bissau',lat:11.8636,lon:-15.5977},
+      {country:'Guyana',capital:'Georgetown',lat:6.8045,lon:-58.1553},
+      {country:'Haiti',capital:'Port-au-Prince',lat:18.5392,lon:-72.3350},
+      {country:'Vatican City',capital:'Vatican City',lat:41.9024,lon:12.4533},
+      {country:'Honduras',capital:'Tegucigalpa',lat:14.0818,lon:-87.2068},
+      {country:'Hungary',capital:'Budapest',lat:47.4980,lon:19.0399},
+      {country:'Iceland',capital:'Reykjavík',lat:64.1355,lon:-21.8954},
+      {country:'India',capital:'Delhi',lat:28.6667,lon:77.2167},
+      {country:'Indonesia',capital:'Jakarta',lat:-6.2118,lon:106.8416},
+      {country:'Iran',capital:'Tehran',lat:35.6944,lon:51.4215},
+      {country:'Iraq',capital:'Baghdad',lat:33.3406,lon:44.4009},
+      {country:'Ireland',capital:'Dublin',lat:53.3331,lon:-6.2489},
+      {country:'Isle of Man',capital:'Douglas',lat:54.1500,lon:-4.4833},
+      {country:'Israel',capital:'Jerusalem',lat:31.7690,lon:35.2163},
+      {country:'Italy',capital:'Rome',lat:41.8947,lon:12.4811},
+      {country:'Jamaica',capital:'Kingston',lat:17.9970,lon:-76.7936},
+      {country:'Japan',capital:'Tokyo',lat:35.6895,lon:139.6917},
+      {country:'Jordan',capital:'Amman',lat:31.9552,lon:35.9450},
+      {country:'Kazakhstan',capital:'Astana',lat:51.1801,lon:71.4460},
+      {country:'Kenya',capital:'Nairobi',lat:-1.2833,lon:36.8167},
+      {country:'Kiribati',capital:'Tarawa',lat:1.3272,lon:172.9813},
+      {country:'Kuwait',capital:'Kuwait City',lat:29.3697,lon:47.9783},
+      {country:'Kyrgyzstan',capital:'Bishkek',lat:42.8700,lon:74.5900},
+      {country:'Laos',capital:'Vientiane',lat:17.9667,lon:102.6000},
+      {country:'Latvia',capital:'Riga',lat:56.9460,lon:24.1059},
+      {country:'Lebanon',capital:'Beirut',lat:33.9000,lon:35.4833},
+      {country:'Lesotho',capital:'Maseru',lat:-29.3167,lon:27.4833},
+      {country:'Liberia',capital:'Monrovia',lat:6.3005,lon:-10.7969},
+      {country:'Libya',capital:'Tripoli',lat:32.8752,lon:13.1875},
+      {country:'Liechtenstein',capital:'Vaduz',lat:47.1415,lon:9.5215},
+      {country:'Lithuania',capital:'Vilnius',lat:54.6892,lon:25.2798},
+      {country:'Luxembourg',capital:'Luxembourg',lat:49.6117,lon:6.1300},
+      {country:'Madagascar',capital:'Antananarivo',lat:-18.9137,lon:47.5361},
+      {country:'Malawi',capital:'Lilongwe',lat:-13.9669,lon:33.7873},
+      {country:'Malaysia',capital:'Kuala Lumpur',lat:3.1412,lon:101.6865},
+      {country:'Maldives',capital:'Male',lat:4.1748,lon:73.5089},
+      {country:'Mali',capital:'Bamako',lat:12.6500,lon:-8.0000},
+      {country:'Malta',capital:'Valletta',lat:35.8997,lon:14.5147},
+      {country:'Marshall Islands',capital:'Majuro',lat:7.0897,lon:171.3803},
+      {country:'Martinique',capital:'Fort-de-France',lat:14.6089,lon:-61.0733},
+      {country:'Mauritania',capital:'Nouakchott',lat:18.0858,lon:-15.9785},
+      {country:'Mauritius',capital:'Port Louis',lat:-20.1619,lon:57.4989},
+      {country:'Mayotte',capital:'Mamoudzou',lat:-12.7794,lon:45.2272},
+      {country:'Mexico',capital:'Mexico City',lat:19.4273,lon:-99.1419},
+      {country:'Micronesia',capital:'Palikir',lat:6.9174,lon:158.1588},
+      {country:'Monaco',capital:'Monaco',lat:43.7333,lon:7.4167},
+      {country:'Mongolia',capital:'Ulaanbaatar',lat:47.9077,lon:106.8832},
+      {country:'Montenegro',capital:'Podgorica',lat:42.4411,lon:19.2636},
+      {country:'Montserrat',capital:'Brades Estate',lat:16.7918,lon:-62.2106},
+      {country:'Morocco',capital:'Rabat',lat:34.0133,lon:-6.8326},
+      {country:'Mozambique',capital:'Maputo',lat:-25.9653,lon:32.5892},
+      {country:'Myanmar',capital:'Nay Pyi Taw',lat:19.7450,lon:96.1297},
+      {country:'Namibia',capital:'Windhoek',lat:-22.5594,lon:17.0832},
+      {country:'Nauru',capital:'Nauru',lat:-0.5308,lon:166.9112},
+      {country:'Nepal',capital:'Kathmandu',lat:27.7017,lon:85.3206},
+      {country:'Netherlands',capital:'Amsterdam',lat:52.3740,lon:4.8897},
+      {country:'New Caledonia',capital:'Nouméa',lat:-22.2763,lon:166.4572},
+      {country:'New Zealand',capital:'Wellington',lat:-41.2866,lon:174.7756},
+      {country:'Nicaragua',capital:'Managua',lat:12.1328,lon:-86.2504},
+      {country:'Niger',capital:'Niamey',lat:13.5137,lon:2.1098},
+      {country:'Nigeria',capital:'Abuja',lat:9.0574,lon:7.4898},
+      {country:'Niue',capital:'Alofi',lat:-19.0585,lon:-169.9213},
+      {country:'Northern Mariana Islands',capital:'Saipan',lat:15.2123,lon:145.7545},
+      {country:'Norway',capital:'Oslo',lat:59.9127,lon:10.7461},
+      {country:'Oman',capital:'Muscat',lat:23.6139,lon:58.5922},
+      {country:'Pakistan',capital:'Islamabad',lat:33.7035,lon:73.0594},
+      {country:'Palau',capital:'Koror',lat:7.3426,lon:134.4789},
+      {country:'Panama',capital:'Panama City',lat:8.9958,lon:-79.5196},
+      {country:'Papua New Guinea',capital:'Port Moresby',lat:-9.4431,lon:147.1797},
+      {country:'Paraguay',capital:'Asunción',lat:-25.3007,lon:-57.6359},
+      {country:'Peru',capital:'Lima',lat:-12.0432,lon:-77.0282},
+      {country:'Philippines',capital:'Manila',lat:14.6042,lon:120.9822},
+      {country:'Poland',capital:'Warsaw',lat:52.2298,lon:21.0118},
+      {country:'Portugal',capital:'Lisbon',lat:38.7169,lon:-9.1399},
+      {country:'Puerto Rico',capital:'San Juan',lat:18.4663,lon:-66.1057},
+      {country:'Qatar',capital:'Doha',lat:25.2747,lon:51.5245},
+      {country:'South Korea',capital:'Seoul',lat:37.5683,lon:126.9778},
+      {country:'Moldova',capital:'Chișinău',lat:47.0056,lon:28.8575},
+      {country:'Reunion',capital:'Saint-Denis',lat:-20.8823,lon:55.4504},
+      {country:'Romania',capital:'Bucharest',lat:44.4328,lon:26.1043},
+      {country:'Russia',capital:'Moscow',lat:55.7550,lon:37.6218},
+      {country:'Rwanda',capital:'Kigali',lat:-1.9474,lon:30.0579},
+      {country:'Saint Helena',capital:'Jamestown',lat:-15.9387,lon:-5.7168},
+      {country:'Saint Kitts and Nevis',capital:'Basseterre',lat:17.2948,lon:-62.7261},
+      {country:'Saint Lucia',capital:'Castries',lat:14.0060,lon:-60.9910},
+      {country:'Saint Pierre and Miquelon',capital:'Saint-Pierre',lat:46.7738,lon:-56.1815},
+      {country:'Saint Vincent and the Grenadines',capital:'Kingstown',lat:13.1587,lon:-61.2248},
+      {country:'Samoa',capital:'Apia',lat:-13.8333,lon:-171.7667},
+      {country:'San Marino',capital:'San Marino',lat:43.9333,lon:12.4500},
+      {country:'Sao Tome and Principe',capital:'São Tomé',lat:0.3365,lon:6.7273},
+      {country:'Saudi Arabia',capital:'Riyadh',lat:24.6905,lon:46.7096},
+      {country:'Senegal',capital:'Dakar',lat:14.6937,lon:-17.4441},
+      {country:'Serbia',capital:'Belgrade',lat:44.8176,lon:20.4633},
+      {country:'Seychelles',capital:'Victoria',lat:-4.6167,lon:55.4500},
+      {country:'Sierra Leone',capital:'Freetown',lat:8.4840,lon:-13.2299},
+      {country:'Singapore',capital:'Singapore',lat:1.2897,lon:103.8501},
+      {country:'Sint Maarten',capital:'Philipsburg',lat:18.0260,lon:-63.0458},
+      {country:'Slovakia',capital:'Bratislava',lat:48.1482,lon:17.1067},
+      {country:'Slovenia',capital:'Ljubljana',lat:46.0511,lon:14.5051},
+      {country:'Solomon Islands',capital:'Honiara',lat:-9.4333,lon:159.9500},
+      {country:'Somalia',capital:'Mogadishu',lat:2.0416,lon:45.3435},
+      {country:'South Africa',capital:'Cape Town',lat:-33.9258,lon:18.4232},
+      {country:'South Sudan',capital:'Juba',lat:4.8517,lon:31.5825},
+      {country:'Spain',capital:'Madrid',lat:40.4165,lon:-3.7026},
+      {country:'Sri Lanka',capital:'Colombo',lat:6.9319,lon:79.8478},
+      {country:'Palestine',capital:'East Jerusalem',lat:31.7834,lon:35.2339},
+      {country:'Sudan',capital:'Khartoum',lat:15.5518,lon:32.5324},
+      {country:'Suriname',capital:'Paramaribo',lat:5.8664,lon:-55.1668},
+      {country:'Eswatini',capital:'Mbabane',lat:-26.3167,lon:31.1333},
+      {country:'Sweden',capital:'Stockholm',lat:59.3326,lon:18.0649},
+      {country:'Switzerland',capital:'Bern',lat:46.9481,lon:7.4474},
+      {country:'Syria',capital:'Damascus',lat:33.5086,lon:36.3084},
+      {country:'Tajikistan',capital:'Dushanbe',lat:38.5358,lon:68.7791},
+      {country:'North Macedonia',capital:'Skopje',lat:42.0000,lon:21.4333},
+      {country:'Thailand',capital:'Bangkok',lat:13.7220,lon:100.5252},
+      {country:'Timor-Leste',capital:'Dili',lat:-8.5601,lon:125.5668},
+      {country:'Togo',capital:'Lomé',lat:6.1375,lon:1.2123},
+      {country:'Tokelau',capital:'Tokelau',lat:-9.3800,lon:-171.2500},
+      {country:'Tonga',capital:"Nuku'alofa",lat:-21.1394,lon:-175.2032},
+      {country:'Trinidad and Tobago',capital:'Port of Spain',lat:10.6662,lon:-61.5166},
+      {country:'Tunisia',capital:'Tunis',lat:36.8190,lon:10.1658},
+      {country:'Turkey',capital:'Ankara',lat:39.9199,lon:32.8543},
+      {country:'Turkmenistan',capital:'Ashgabat',lat:37.9500,lon:58.3833},
+      {country:'Turks and Caicos Islands',capital:'Cockburn Town',lat:21.4612,lon:-71.1419},
+      {country:'Tuvalu',capital:'Funafuti',lat:-8.5189,lon:179.1991},
+      {country:'Uganda',capital:'Kampala',lat:0.3163,lon:32.5822},
+      {country:'Ukraine',capital:'Kyiv',lat:50.4454,lon:30.5186},
+      {country:'United Arab Emirates',capital:'Abu Dhabi',lat:24.4648,lon:54.3618},
+      {country:'United Kingdom',capital:'London',lat:51.5085,lon:-0.1257},
+      {country:'Tanzania',capital:'Dodoma',lat:-6.1722,lon:35.7395},
+      {country:'United States',capital:'Washington, D.C.',lat:38.8951,lon:-77.0364},
+      {country:'United States Virgin Islands',capital:'Charlotte Amalie',lat:18.3419,lon:-64.9307},
+      {country:'Uruguay',capital:'Montevideo',lat:-34.8335,lon:-56.1674},
+      {country:'Uzbekistan',capital:'Tashkent',lat:41.2647,lon:69.2163},
+      {country:'Vanuatu',capital:'Port Vila',lat:-17.7338,lon:168.3219},
+      {country:'Venezuela',capital:'Caracas',lat:10.4880,lon:-66.8792},
+      {country:'Vietnam',capital:'Hanoi',lat:21.0245,lon:105.8412},
+      {country:'Wallis and Futuna',capital:'Mata-Utu',lat:-13.2816,lon:-176.1745},
+      {country:'Western Sahara',capital:'El Aaiún',lat:27.1532,lon:-13.2014},
+      {country:'Yemen',capital:"Sana'a",lat:15.3531,lon:44.2078},
+      {country:'Zambia',capital:'Lusaka',lat:-15.4134,lon:28.2771},
+      {country:'Zimbabwe',capital:'Harare',lat:-17.8294,lon:31.0539}
+    ];
+
+    const capitalsListEl = document.getElementById('capitalsList');
+    capitals.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = `${c.capital} (${c.country})`;
+      capitalsListEl.appendChild(opt);
+    });
+
+    function decToCardinal(lat, lon){
+      const ns = lat >= 0 ? 'N' : 'S';
+      const ew = lon >= 0 ? 'E' : 'W';
+      return `${Math.abs(lat).toFixed(6)}° ${ns}, ${Math.abs(lon).toFixed(6)}° ${ew}`;
+    }
+
+    function findCapitalByInput(text){
+      if(!text) return null;
+      const t = text.trim().toLowerCase();
+      return capitals.find(c => `${c.capital} (${c.country})`.toLowerCase() === t
+         || c.capital.toLowerCase() === t
+         || c.country.toLowerCase() === t);
+    }
+
+    function attachCapitalHandler(capInputId, coordInputId){
+      const capEl = document.getElementById(capInputId);
+      const coordEl = document.getElementById(coordInputId);
+      capEl.addEventListener('change', ()=>{
+        const match = findCapitalByInput(capEl.value);
+        if(match){
+          coordEl.value = decToCardinal(match.lat, match.lon);
+          if(window.scheduleComputeIfReady) window.scheduleComputeIfReady();
+        }
+      });
+      capEl.addEventListener('input', ()=>{
+        const match = findCapitalByInput(capEl.value);
+        if(match){
+          coordEl.value = decToCardinal(match.lat, match.lon);
+          if(window.scheduleComputeIfReady) window.scheduleComputeIfReady();
+        }
+      });
+    }
+
+    attachCapitalHandler('cap1','coord1');
+    attachCapitalHandler('cap2','coord2');
+  </script>
+</body>
+</html>
